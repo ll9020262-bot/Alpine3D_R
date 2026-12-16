@@ -1,0 +1,804 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Alpine3D Pro</title>
+  <link rel="stylesheet" href="maplibre-gl.css" onerror="this.onerror=null;this.href='https://unpkg.com/maplibre-gl@6.22.0/dist/maplibre-gl.css';" />
+  <script src="maplibre-gl.js" onerror="var s=document.createElement('script');s.src='https://unpkg.com/maplibre-gl@6.22.0/dist/maplibre-gl.js';document.head.appendChild(s);"></script>
+  <style>
+    :root {
+      --bg-hud: rgba(11, 17, 22, 0.90);
+      --bg-panel: rgba(15, 23, 30, 0.96);
+      --border: rgba(56, 189, 248, 0.25);
+      --accent: #10b981;
+      --accent-amber: #f59e0b;
+      --text-main: #f1f5f9;
+      --text-dim: #94a3b8;
+    }
+    * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+    html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background: #070b0f; font-family: system-ui, -apple-system, sans-serif; color: var(--text-main); overflow: hidden; }
+
+    /* AlpineQuest Top Telemetry Bar */
+    .aq-topbar {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 20;
+      background: var(--bg-hud); backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+      padding: 6px 10px; display: flex; flex-direction: column; gap: 4px;
+      font-variant-numeric: tabular-nums;
+    }
+    .aq-row { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .aq-coords {
+      font-family: monospace; font-size: 13px; font-weight: 700; color: #38bdf8;
+      background: rgba(56, 189, 248, 0.12); padding: 3px 8px; border-radius: 6px;
+      border: 1px solid rgba(56, 189, 248, 0.3); direction: ltr;
+    }
+    .aq-badge {
+      font-size: 11px; padding: 2px 6px; border-radius: 5px;
+      background: rgba(255,255,255,0.07); color: var(--text-main); font-weight: 600;
+    }
+    .aq-badge span { color: var(--accent-amber); font-family: monospace; }
+
+    /* Center Crosshair Reticle (AlpineQuest Style) */
+    .aq-reticle {
+      position: fixed; top: 50%; left: 50%; width: 44px; height: 44px;
+      transform: translate(-50%, -50%); pointer-events: none; z-index: 15;
+    }
+
+    /* Side Quick Tactical Controls */
+    .aq-side-controls {
+      position: fixed; left: 10px; top: 74px; z-index: 18;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .aq-fab {
+      width: 44px; height: 44px; border-radius: 12px;
+      background: var(--bg-hud); border: 1px solid var(--border);
+      color: var(--text-main); font-weight: 800; font-size: 12px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.45); cursor: pointer;
+    }
+    .aq-fab.active { background: var(--accent); color: #04130d; border-color: #34d399; }
+
+    /* AlpineQuest Bottom 5-Menu Dock */
+    .aq-dock {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 25;
+      background: var(--bg-hud); backdrop-filter: blur(10px);
+      border-top: 1px solid var(--border);
+      display: grid; grid-template-columns: repeat(5, 1fr); padding: 4px 2px 8px;
+    }
+    .aq-dock-btn {
+      background: transparent; border: none; color: var(--text-dim);
+      display: flex; flex-direction: column; align-items: center; gap: 3px;
+      padding: 6px 2px; font-size: 11px; font-weight: 600; cursor: pointer;
+    }
+    .aq-dock-btn.active { color: var(--accent); }
+    .aq-dock-btn svg { width: 22px; height: 22px; }
+
+    /* Drawer Sheet */
+    .aq-drawer {
+      position: fixed; left: 0; right: 0; bottom: 64px; max-height: 62vh;
+      background: var(--bg-panel); border-top: 1px solid var(--border);
+      border-radius: 18px 18px 0 0; z-index: 24; padding: 14px;
+      overflow-y: auto; display: none; box-shadow: 0 -8px 25px rgba(0,0,0,0.6);
+    }
+    .aq-drawer.open { display: block; }
+    .aq-drawer-header {
+      display: flex; justify-content: space-between; align-items: center;
+      border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 8px; margin-bottom: 12px;
+    }
+    .aq-drawer-title { font-size: 15px; font-weight: 700; color: var(--accent); }
+    .aq-btn {
+      background: rgba(16, 185, 129, 0.18); border: 1px solid var(--accent);
+      color: #ecfdf5; padding: 9px 12px; border-radius: 10px; font-size: 13px;
+      font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+    }
+    .aq-btn.amber { background: rgba(245, 158, 11, 0.18); border-color: var(--accent-amber); }
+    .aq-btn.danger { background: rgba(239, 68, 68, 0.18); border-color: #ef4444; padding: 5px 8px; font-size: 11px; }
+    .aq-grid-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+    .aq-card {
+      background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 10px; padding: 10px; margin-bottom: 8px;
+    }
+    .aq-slider-row { display: flex; align-items: center; gap: 10px; margin-top: 6px; font-size: 12px; }
+    input[type="range"] { flex: 1; accent-color: var(--accent); }
+    input[type="text"] {
+      width: 100%; background: rgba(0,0,0,0.4); border: 1px solid var(--border);
+      color: #fff; padding: 8px 10px; border-radius: 8px; font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+
+<div id="map"></div>
+
+<!-- Top Telemetry HUD -->
+<div class="aq-topbar">
+  <div class="aq-row">
+    <div id="coordDisplay" class="aq-coords" onclick="cycleCoordFormat()">15.36940° N, 44.19100° E</div>
+    <div class="aq-badge">الارتفاع: <span id="altDisplay">-- m</span></div>
+    <div class="aq-badge">GPS: <span id="gpsAccDisplay">بحث...</span></div>
+  </div>
+  <div class="aq-row">
+    <div class="aq-badge">التكبير: <span id="zoomDisplay">12.0</span></div>
+    <div class="aq-badge">الميل 3D: <span id="pitchDisplay">60°</span></div>
+    <div class="aq-badge">الاتجاه: <span id="bearingDisplay">000°</span></div>
+    <div class="aq-badge" id="modeBadge">وضع: <span>هجين / أوفلاين</span></div>
+  </div>
+</div>
+
+<!-- AlpineQuest Center Crosshair -->
+<svg class="aq-reticle" viewBox="0 0 44 44">
+  <circle cx="22" cy="22" r="14" fill="none" stroke="#f59e0b" stroke-width="1.3" stroke-dasharray="4 3" />
+  <line x1="22" y1="2" x2="22" y2="15" stroke="#38bdf8" stroke-width="1.6" />
+  <line x1="22" y1="29" x2="22" y2="42" stroke="#38bdf8" stroke-width="1.6" />
+  <line x1="2" y1="22" x2="15" y2="22" stroke="#38bdf8" stroke-width="1.6" />
+  <line x1="29" y1="22" x2="42" y2="22" stroke="#38bdf8" stroke-width="1.6" />
+  <circle cx="22" cy="22" r="2" fill="#ef4444" />
+</svg>
+
+<!-- Left Tactical Controls -->
+<div class="aq-side-controls">
+  <button id="btn3D" class="aq-fab active" onclick="toggle3DPerspective()">3D</button>
+  <button class="aq-fab" onclick="resetNorth()">N↑</button>
+  <button id="btnCompassSync" class="aq-fab" onclick="toggleCompassSync()">🧭</button>
+  <button class="aq-fab" onclick="zoomStep(1)">+</button>
+  <button class="aq-fab" onclick="zoomStep(-1)">−</button>
+  <button class="aq-fab" onclick="flyToGps()">📍</button>
+</div>
+
+<!-- Expandable AlpineQuest Drawer -->
+<div id="aqDrawer" class="aq-drawer">
+  <div class="aq-drawer-header">
+    <div id="drawerTitle" class="aq-drawer-title">القائمة</div>
+    <button class="aq-btn danger" onclick="closeDrawer()">إغلاق ✕</button>
+  </div>
+  <div id="drawerBody"></div>
+</div>
+
+<!-- Bottom 5-Menu Dock -->
+<div class="aq-dock">
+  <button class="aq-dock-btn" id="tab-maps" onclick="openTab('maps')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
+    <span>الخرائط</span>
+  </button>
+  <button class="aq-dock-btn" id="tab-terrain" onclick="openTab('terrain')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3l4 8 5-5 5 15H2L8 3z"/></svg>
+    <span>تضاريس 3D</span>
+  </button>
+  <button class="aq-dock-btn" id="tab-landmarks" onclick="openTab('landmarks')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+    <span>المعالم KML</span>
+  </button>
+  <button class="aq-dock-btn" id="tab-gps" onclick="openTab('gps')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/></svg>
+    <span>الموقع</span>
+  </button>
+  <button class="aq-dock-btn" id="tab-tools" onclick="openTab('tools')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+    <span>الأدوات</span>
+  </button>
+</div>
+
+<script>
+let map;
+let activeTab = null;
+let is3D = true;
+let terrainExaggeration = 1.6;
+let terrainEnabled = true;
+let hillshadeEnabled = true;
+let onlineBaseMode = 'satellite'; // 'satellite' | 'topo' | 'offline_only'
+let offlineSources = [];
+let activeOfflineLayers = {}; // id -> { visible: true, opacity: 1.0 }
+let hasLocalHgt = false;
+let coordFormat = 0; // 0: DD, 1: DMS
+let lastGps = null;
+let compassSync = false;
+let waypoints = [];
+let importedLayers = [];
+let isRecordingTrack = false;
+let recordedTrack = [];
+let isMeasuring = false;
+let measurePoints = [];
+
+function initMap() {
+  map = new maplibregl.Map({
+    container: 'map',
+    center: [44.1910, 15.3694],
+    zoom: 12.2,
+    pitch: 62,
+    bearing: -15,
+    maxPitch: 85,
+    antialias: true,
+    style: {
+      version: 8,
+      sources: {
+        'online-sat': {
+          type: 'raster',
+          tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+          tileSize: 256,
+          maxzoom: 19
+        },
+        'online-topo': {
+          type: 'raster',
+          tiles: ['https://tile.opentopomap.org/{z}/{x}/{y}.png'],
+          tileSize: 256,
+          maxzoom: 17
+        },
+        'online-dem': {
+          type: 'raster-dem',
+          tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
+          tileSize: 256,
+          maxzoom: 15,
+          encoding: 'terrarium'
+        },
+        'local-hgt-dem': {
+          type: 'raster-dem',
+          tiles: ['https://local.alpine3d/dem/{z}/{x}/{y}.png'],
+          tileSize: 256,
+          maxzoom: 14,
+          encoding: 'terrarium'
+        }
+      },
+      layers: [
+        { id: 'bg', type: 'background', paint: { 'background-color': '#0b1319' } },
+        { id: 'layer-online-sat', type: 'raster', source: 'online-sat', layout: { visibility: 'visible' } },
+        { id: 'layer-online-topo', type: 'raster', source: 'online-topo', layout: { visibility: 'none' } },
+        {
+          id: 'layer-hillshade',
+          type: 'hillshade',
+          source: 'online-dem',
+          layout: { visibility: 'visible' },
+          paint: { 'hillshade-exaggeration': 0.45, 'hillshade-shadow-color': '#000000' }
+        }
+      ]
+    }
+  });
+
+  map.on('load', () => {
+    applyTerrainState();
+    setupVectorOverlays();
+    if (window.AndroidBridge) {
+      window.AndroidBridge.requestInitialData();
+    }
+    updateHudTelemetry();
+  });
+
+  map.on('move', updateHudTelemetry);
+  map.on('click', (e) => {
+    if (isMeasuring) {
+      measurePoints.push([e.lngLat.lng, e.lngLat.lat]);
+      updateMeasureOverlay();
+      if (activeTab === 'tools') renderDrawer('tools');
+    }
+  });
+}
+
+function setupVectorOverlays() {
+  map.addSource('waypoints-src', {
+    type: 'geojson',
+    data: { type: 'FeatureCollection', features: [] }
+  });
+  map.addLayer({
+    id: 'waypoints-circle',
+    type: 'circle',
+    source: 'waypoints-src',
+    paint: {
+      'circle-radius': 7,
+      'circle-color': '#f59e0b',
+      'circle-stroke-width': 2,
+      'circle-stroke-color': '#ffffff'
+    }
+  });
+
+  map.addSource('gps-track-src', {
+    type: 'geojson',
+    data: { type: 'Feature', geometry: { type: 'LineString', coordinates: [] } }
+  });
+  map.addLayer({
+    id: 'gps-track-line',
+    type: 'line',
+    source: 'gps-track-src',
+    paint: { 'line-color': '#ef4444', 'line-width': 4 }
+  });
+
+  map.addSource('measure-src', {
+    type: 'geojson',
+    data: { type: 'FeatureCollection', features: [] }
+  });
+  map.addLayer({
+    id: 'measure-line',
+    type: 'line',
+    source: 'measure-src',
+    paint: { 'line-color': '#38bdf8', 'line-width': 3.5, 'line-dasharray': [2, 1] }
+  });
+  map.addLayer({
+    id: 'measure-pts',
+    type: 'circle',
+    source: 'measure-src',
+    paint: { 'circle-radius': 5, 'circle-color': '#38bdf8', 'circle-stroke-width': 1.5, 'circle-stroke-color': '#000' }
+  });
+
+  map.addSource('gps-pos-src', {
+    type: 'geojson',
+    data: { type: 'FeatureCollection', features: [] }
+  });
+  map.addLayer({
+    id: 'gps-pos-dot',
+    type: 'circle',
+    source: 'gps-pos-src',
+    paint: {
+      'circle-radius': 8,
+      'circle-color': '#10b981',
+      'circle-stroke-width': 3,
+      'circle-stroke-color': '#ffffff'
+    }
+  });
+}
+
+function applyTerrainState() {
+  if (!map || !map.isStyleLoaded()) return;
+  if (!terrainEnabled) {
+    map.setTerrain(null);
+    return;
+  }
+  const activeDemSource = (hasLocalHgt || onlineBaseMode === 'offline_only') ? 'local-hgt-dem' : 'online-dem';
+  map.setTerrain({ source: activeDemSource, exaggeration: terrainExaggeration });
+}
+
+function updateHudTelemetry() {
+  if (!map) return;
+  const c = map.getCenter();
+  document.getElementById('coordDisplay').textContent = formatCoords(c.lat, c.lng);
+  document.getElementById('zoomDisplay').textContent = map.getZoom().toFixed(1);
+  document.getElementById('pitchDisplay').textContent = Math.round(map.getPitch()) + '°';
+  const brg = ((Math.round(map.getBearing()) % 360) + 360) % 360;
+  document.getElementById('bearingDisplay').textContent = String(brg).padStart(3, '0') + '°';
+
+  if (window.AndroidBridge) {
+    const hgtElev = window.AndroidBridge.getElevationAt(c.lat, c.lng);
+    if (!isNaN(hgtElev)) {
+      document.getElementById('altDisplay').textContent = Math.round(hgtElev) + ' m';
+    } else if (map.queryTerrainElevation) {
+      const te = map.queryTerrainElevation(c);
+      if (te !== null && te !== undefined) {
+        document.getElementById('altDisplay').textContent = Math.round(te) + ' m';
+      }
+    }
+  }
+}
+
+function formatCoords(lat, lng) {
+  if (coordFormat === 0) {
+    const ns = lat >= 0 ? 'N' : 'S';
+    const ew = lng >= 0 ? 'E' : 'W';
+    return `${Math.abs(lat).toFixed(5)}° ${ns}, ${Math.abs(lng).toFixed(5)}° ${ew}`;
+  } else {
+    return `${toDms(lat, true)}  ${toDms(lng, false)}`;
+  }
+}
+
+function toDms(deg, isLat) {
+  const dir = isLat ? (deg >= 0 ? 'N' : 'S') : (deg >= 0 ? 'E' : 'W');
+  const abs = Math.abs(deg);
+  const d = Math.floor(abs);
+  const mFloat = (abs - d) * 60;
+  const m = Math.floor(mFloat);
+  const s = ((mFloat - m) * 60).toFixed(1);
+  return `${d}°${String(m).padStart(2,'0')}'${s}"${dir}`;
+}
+
+function cycleCoordFormat() {
+  coordFormat = (coordFormat + 1) % 2;
+  updateHudTelemetry();
+  if (window.AndroidBridge) {
+    window.AndroidBridge.copyText(document.getElementById('coordDisplay').textContent);
+  }
+}
+
+function toggle3DPerspective() {
+  is3D = !is3D;
+  document.getElementById('btn3D').classList.toggle('active', is3D);
+  map.easeTo({ pitch: is3D ? 62 : 0, duration: 700 });
+}
+
+function resetNorth() {
+  compassSync = false;
+  document.getElementById('btnCompassSync').classList.remove('active');
+  map.easeTo({ bearing: 0, duration: 500 });
+}
+
+function toggleCompassSync() {
+  compassSync = !compassSync;
+  document.getElementById('btnCompassSync').classList.toggle('active', compassSync);
+}
+
+function zoomStep(delta) {
+  map.easeTo({ zoom: map.getZoom() + delta, duration: 250 });
+}
+
+function flyToGps() {
+  if (lastGps) {
+    map.flyTo({ center: [lastGps.lng, lastGps.lat], zoom: 15, pitch: is3D ? 65 : 0 });
+  }
+}
+
+/* Native Callbacks */
+window.onNativeGpsUpdate = function(lat, lng, alt, acc, speed) {
+  lastGps = { lat, lng, alt, acc, speed };
+  document.getElementById('gpsAccDisplay').textContent = `±${Math.round(acc)}m`;
+  const src = map.getSource('gps-pos-src');
+  if (src) {
+    src.setData({
+      type: 'FeatureCollection',
+      features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: [lng, lat] } }]
+    });
+  }
+  if (isRecordingTrack) {
+    recordedTrack.push([lng, lat]);
+    const tSrc = map.getSource('gps-track-src');
+    if (tSrc) {
+      tSrc.setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: recordedTrack } });
+    }
+  }
+};
+
+window.onNativeCompassUpdate = function(azimuth) {
+  if (compassSync && map) {
+    map.setBearing(azimuth);
+  }
+};
+
+window.onOfflineSourcesUpdated = function(sourcesList, hasHgt) {
+  offlineSources = sourcesList || [];
+  hasLocalHgt = !!hasHgt;
+  offlineSources.forEach(s => {
+    if (!activeOfflineLayers[s.id]) {
+      activeOfflineLayers[s.id] = { visible: true, opacity: 1.0 };
+    }
+    syncOfflineSourceToMap(s);
+  });
+  applyTerrainState();
+  if (activeTab === 'maps') renderDrawer('maps');
+};
+
+window.activateNewOfflineLayer = function(id) {
+  const s = offlineSources.find(x => x.id === id);
+  if (s) {
+    activeOfflineLayers[id] = { visible: true, opacity: 1.0 };
+    syncOfflineSourceToMap(s);
+    if (s.bounds && s.bounds.length === 4) {
+      map.fitBounds([[s.bounds[0], s.bounds[1]], [s.bounds[2], s.bounds[3]]], { padding: 30, pitch: is3D ? 60 : 0 });
+    }
+  }
+  if (activeTab === 'maps') renderDrawer('maps');
+};
+
+window.onHgtDemLoaded = function() {
+  hasLocalHgt = true;
+  applyTerrainState();
+  if (activeTab === 'terrain') renderDrawer('terrain');
+};
+
+window.onGeoJsonImported = function(name, rawJson) {
+  try {
+    const data = JSON.parse(rawJson);
+    const id = 'kml_' + Date.now();
+    map.addSource(id, { type: 'geojson', data });
+    map.addLayer({ id: id + '_poly', type: 'fill', source: id, filter: ['==', '$type', 'Polygon'], paint: { 'fill-color': '#10b981', 'fill-opacity': 0.28 } });
+    map.addLayer({ id: id + '_line', type: 'line', source: id, paint: { 'line-color': '#f59e0b', 'line-width': 3 } });
+    map.addLayer({ id: id + '_pt', type: 'circle', source: id, filter: ['==', '$type', 'Point'], paint: { 'circle-radius': 6, 'circle-color': '#38bdf8', 'circle-stroke-width': 2, 'circle-stroke-color': '#fff' } });
+    importedLayers.push({ id, name, data });
+    fitGeoJsonBounds(data);
+    if (activeTab === 'landmarks') renderDrawer('landmarks');
+  } catch (e) {
+    console.error(e);
+  }
+};
+
+function fitGeoJsonBounds(fc) {
+  const bounds = new maplibregl.LngLatBounds();
+  let hasPts = false;
+  (fc.features || []).forEach(f => {
+    const g = f.geometry;
+    if (!g) return;
+    if (g.type === 'Point') { bounds.extend(g.coordinates); hasPts = true; }
+    else if (g.type === 'LineString') { g.coordinates.forEach(c => { bounds.extend(c); hasPts = true; }); }
+    else if (g.type === 'Polygon') { g.coordinates[0].forEach(c => { bounds.extend(c); hasPts = true; }); }
+  });
+  if (hasPts) map.fitBounds(bounds, { padding: 40, pitch: is3D ? 60 : 0 });
+}
+
+function syncOfflineSourceToMap(src) {
+  if (!map || !map.isStyleLoaded()) return;
+  const srcId = 'off_src_' + src.id;
+  const lyrId = 'off_lyr_' + src.id;
+  if (!map.getSource(srcId)) {
+    map.addSource(srcId, {
+      type: 'raster',
+      tiles: [`https://local.alpine3d/tiles/${src.id}/{z}/{x}/{y}`],
+      tileSize: 256,
+      minzoom: src.minZoom || 0,
+      maxzoom: src.maxZoom || 21
+    });
+    map.addLayer({
+      id: lyrId,
+      type: 'raster',
+      source: srcId,
+      paint: { 'raster-opacity': activeOfflineLayers[src.id]?.opacity ?? 1.0 }
+    }, 'waypoints-circle');
+  }
+  const st = activeOfflineLayers[src.id];
+  if (st) {
+    map.setLayoutProperty(lyrId, 'visibility', st.visible ? 'visible' : 'none');
+    map.setPaintProperty(lyrId, 'raster-opacity', st.opacity);
+  }
+}
+
+/* AlpineQuest Menu Drawer Logic */
+function openTab(tab) {
+  if (activeTab === tab) {
+    closeDrawer();
+    return;
+  }
+  activeTab = tab;
+  document.querySelectorAll('.aq-dock-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + tab).classList.add('active');
+  document.getElementById('aqDrawer').classList.add('open');
+  renderDrawer(tab);
+}
+
+function closeDrawer() {
+  activeTab = null;
+  document.querySelectorAll('.aq-dock-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('aqDrawer').classList.remove('open');
+}
+
+function renderDrawer(tab) {
+  const titleEl = document.getElementById('drawerTitle');
+  const bodyEl = document.getElementById('drawerBody');
+
+  if (tab === 'maps') {
+    titleEl.textContent = 'الخرائط والطبقات (MBTiles / SQLite / SAS.Planet)';
+    let html = `
+      <div class="aq-grid-btns">
+        <button class="aq-btn" onclick="window.AndroidBridge && window.AndroidBridge.pickMapFile()">📂 جلب MBTiles / SQLite</button>
+        <button class="aq-btn amber" onclick="window.AndroidBridge && window.AndroidBridge.pickSasFolder()">🗂️ مجلد كاش SAS.Planet</button>
+      </div>
+      <div class="aq-card">
+        <div style="font-size:12px;color:var(--text-dim);margin-bottom:6px;">الخريطة الأساسية (Online / Offline):</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="aq-btn ${onlineBaseMode==='satellite'?'':'amber'}" onclick="setBaseMode('satellite')">🛰️ أقمار صناعية</button>
+          <button class="aq-btn ${onlineBaseMode==='topo'?'':'amber'}" onclick="setBaseMode('topo')">🗺️ طبوغرافية</button>
+          <button class="aq-btn ${onlineBaseMode==='offline_only'?'':'amber'}" onclick="setBaseMode('offline_only')">📴 أوفلاين فقط</button>
+        </div>
+      </div>
+      <div style="font-size:13px;font-weight:700;margin:8px 0;">الخرائط المحلية المحملة (${offlineSources.length}):</div>
+    `;
+
+    if (offlineSources.length === 0) {
+      html += `<div class="aq-card" style="font-size:12px;color:var(--text-dim);">لا توجد خرائط أوفلاين مضافة بعد. اضغط على الأزرار أعلاه أو ضع الملفات في مجلد <b>Alpine3D/maps</b>.</div>`;
+    } else {
+      offlineSources.forEach(s => {
+        const st = activeOfflineLayers[s.id] || { visible: true, opacity: 1.0 };
+        html += `
+          <div class="aq-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <div>
+                <div style="font-weight:700;font-size:13px;">${s.name}</div>
+                <div style="font-size:11px;color:var(--text-dim);">النوع: ${s.type.toUpperCase()} | Z${s.minZoom}–Z${s.maxZoom}</div>
+              </div>
+              <div style="display:flex;gap:6px;">
+                <button class="aq-btn" style="padding:5px 8px;font-size:11px;" onclick="toggleLayerVis('${s.id}')">${st.visible ? '👁️' : '🚫'}</button>
+                <button class="aq-btn danger" onclick="deleteOfflineLayer('${s.id}')">حذف</button>
+              </div>
+            </div>
+            <div class="aq-slider-row">
+              <span>الشفافية:</span>
+              <input type="range" min="0.1" max="1" step="0.05" value="${st.opacity}" oninput="setLayerOpacity('${s.id}', this.value)" />
+              <span>${Math.round(st.opacity * 100)}%</span>
+            </div>
+          </div>
+        `;
+      });
+    }
+    bodyEl.innerHTML = html;
+  }
+
+  else if (tab === 'terrain') {
+    titleEl.textContent = 'التضاريس ثلاثية الأبعاد (3D Terrain & SRTM DEM)';
+    bodyEl.innerHTML = `
+      <div class="aq-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <span>تفعيل التضاريس ثلاثية الأبعاد (3D Relief)</span>
+          <button class="aq-btn" onclick="toggleTerrainEnabled()">${terrainEnabled ? 'مُفعّل ✓' : 'مُعطّل'}</button>
+        </div>
+        <div class="aq-slider-row">
+          <span>مضاعفة الارتفاع (Exaggeration):</span>
+          <input type="range" min="1.0" max="3.5" step="0.1" value="${terrainExaggeration}" oninput="setExaggeration(this.value)" />
+          <span id="exagVal">${terrainExaggeration.toFixed(1)}x</span>
+        </div>
+      </div>
+      <div class="aq-card">
+        <div style="font-size:12px;margin-bottom:8px;">ملفات الارتفاعات أوفلاين (SRTM .hgt): <b>${hasLocalHgt ? 'متوفرة ومفعّلة ✓' : 'غير محملة'}</b></div>
+        <button class="aq-btn amber" onclick="window.AndroidBridge && window.AndroidBridge.pickMapFile()">⛰️ استيراد ملف ارتفاعات (.hgt)</button>
+        <div style="font-size:11px;color:var(--text-dim);margin-top:6px;">يمكنك وضع ملفات <b>N15E043.hgt</b> في مجلد <b>Alpine3D/dem</b> لتجسيم الجبال أوفلاين بالكامل.</div>
+      </div>
+    `;
+  }
+
+  else if (tab === 'landmarks') {
+    titleEl.textContent = 'المعالم والطبقات (Waypoints / KML / KMZ / GPX)';
+    bodyEl.innerHTML = `
+      <div class="aq-grid-btns">
+        <button class="aq-btn" onclick="addWaypointAtCenter()">📌 حفظ نقطة عند المؤشر</button>
+        <button class="aq-btn amber" onclick="window.AndroidBridge && window.AndroidBridge.pickLandmarkFile()">📂 استيراد KML / KMZ</button>
+      </div>
+      <div class="aq-card">
+        <div style="font-size:12px;font-weight:700;margin-bottom:6px;">النقاط المحفوظة (${waypoints.length}):</div>
+        ${waypoints.map((w, i) => `
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.06);">
+            <span style="font-size:12px;">📍 ${w.name} (${w.lat.toFixed(4)}, ${w.lng.toFixed(4)})</span>
+            <button class="aq-btn" style="padding:3px 7px;font-size:11px;" onclick="map.flyTo({center:[${w.lng},${w.lat}],zoom:15,pitch:65})">انتقال</button>
+          </div>
+        `).join('') || '<div style="font-size:11px;color:var(--text-dim);">لا توجد نقاط محفوظة بعد.</div>'}
+        ${waypoints.length > 0 ? `<button class="aq-btn" style="margin-top:8px;width:100%;justify-content:center;" onclick="exportWaypoints()">💾 تصدير النقاط كـ GeoJSON</button>` : ''}
+      </div>
+      <div class="aq-card">
+        <div style="font-size:12px;font-weight:700;margin-bottom:4px;">ملفات KML/KMZ المستوردة (${importedLayers.length}):</div>
+        ${importedLayers.map(l => `<div style="font-size:12px;color:#38bdf8;">• ${l.name}</div>`).join('') || '<div style="font-size:11px;color:var(--text-dim);">لا توجد ملفات مستوردة.</div>'}
+      </div>
+    `;
+  }
+
+  else if (tab === 'gps') {
+    titleEl.textContent = 'تحديد المواقع وتسجيل المسار (GPS Tracker)';
+    bodyEl.innerHTML = `
+      <div class="aq-card">
+        <div style="font-size:13px;margin-bottom:8px;">حالة GPS: <b>${lastGps ? `${lastGps.lat.toFixed(5)}, ${lastGps.lng.toFixed(5)} (دقة ±${Math.round(lastGps.acc)}م)` : 'جاري التقاط الأقمار...'}</b></div>
+        <div class="aq-grid-btns">
+          <button class="aq-btn" onclick="flyToGps()">🎯 التمركز على موقعي</button>
+          <button class="aq-btn ${isRecordingTrack ? 'danger' : 'amber'}" onclick="toggleTrackRecord()">
+            ${isRecordingTrack ? '⏹️ إيقاف التسجيل' : '⏺️ بدء تسجيل مسار'}
+          </button>
+        </div>
+        <div style="font-size:12px;color:var(--text-dim);">عدد نقاط المسار المسجلة: <b>${recordedTrack.length}</b></div>
+      </div>
+    `;
+  }
+
+  else if (tab === 'tools') {
+    titleEl.textContent = 'أدوات القياس والملاحة';
+    const distKm = computeMeasureDistanceKm();
+    bodyEl.innerHTML = `
+      <div class="aq-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <span>أداة قياس المسافة على الخريطة 3D</span>
+          <button class="aq-btn ${isMeasuring ? 'amber' : ''}" onclick="toggleMeasureTool()">${isMeasuring ? 'إيقاف القياس' : 'بدء القياس'}</button>
+        </div>
+        <div style="font-size:13px;">المسافة الإجمالية: <b style="color:var(--accent-amber);">${distKm.toFixed(3)} كم</b> (${Math.round(distKm * 1000)} متر)</div>
+        <button class="aq-btn danger" style="margin-top:8px;" onclick="clearMeasure()">مسح نقاط القياس</button>
+      </div>
+      <div class="aq-card" style="font-size:11px;color:var(--text-dim);line-height:1.6;">
+        <b>مسارات التخزين التلقائية في الهاتف:</b><br/>
+        • خرائط MBTiles و SQLite وكاش SAS: <code>/Alpine3D/maps/</code><br/>
+        • كاش SAS.Planet الافتراضي: <code>/SASPlanet/cache/</code><br/>
+        • ملفات التضاريس 3D (SRTM): <code>/Alpine3D/dem/</code>
+      </div>
+    `;
+  }
+}
+
+/* Actions */
+function setBaseMode(mode) {
+  onlineBaseMode = mode;
+  document.getElementById('modeBadge').innerHTML = `وضع: <span>${mode === 'offline_only' ? 'أوفلاين 100%' : 'هجين'}</span>`;
+  map.setLayoutProperty('layer-online-sat', 'visibility', mode === 'satellite' ? 'visible' : 'none');
+  map.setLayoutProperty('layer-online-topo', 'visibility', mode === 'topo' ? 'visible' : 'none');
+  applyTerrainState();
+  renderDrawer('maps');
+}
+
+function toggleLayerVis(id) {
+  const st = activeOfflineLayers[id];
+  if (!st) return;
+  st.visible = !st.visible;
+  map.setLayoutProperty('off_lyr_' + id, 'visibility', st.visible ? 'visible' : 'none');
+  renderDrawer('maps');
+}
+
+function setLayerOpacity(id, val) {
+  const op = parseFloat(val);
+  activeOfflineLayers[id].opacity = op;
+  map.setPaintProperty('off_lyr_' + id, 'raster-opacity', op);
+}
+
+function deleteOfflineLayer(id) {
+  if (map.getLayer('off_lyr_' + id)) map.removeLayer('off_lyr_' + id);
+  if (map.getSource('off_src_' + id)) map.removeSource('off_src_' + id);
+  delete activeOfflineLayers[id];
+  if (window.AndroidBridge) window.AndroidBridge.removeOfflineSource(id);
+}
+
+function toggleTerrainEnabled() {
+  terrainEnabled = !terrainEnabled;
+  applyTerrainState();
+  renderDrawer('terrain');
+}
+
+function setExaggeration(val) {
+  terrainExaggeration = parseFloat(val);
+  document.getElementById('exagVal').textContent = terrainExaggeration.toFixed(1) + 'x';
+  applyTerrainState();
+}
+
+function addWaypointAtCenter() {
+  const c = map.getCenter();
+  const idx = waypoints.length + 1;
+  waypoints.push({ name: 'نقطة ' + idx, lat: c.lat, lng: c.lng });
+  const features = waypoints.map(w => ({
+    type: 'Feature',
+    properties: { name: w.name },
+    geometry: { type: 'Point', coordinates: [w.lng, w.lat] }
+  }));
+  map.getSource('waypoints-src').setData({ type: 'FeatureCollection', features });
+  renderDrawer('landmarks');
+}
+
+function exportWaypoints() {
+  const fc = {
+    type: 'FeatureCollection',
+    features: waypoints.map(w => ({
+      type: 'Feature',
+      properties: { name: w.name },
+      geometry: { type: 'Point', coordinates: [w.lng, w.lat] }
+    }))
+  };
+  if (window.AndroidBridge) {
+    window.AndroidBridge.saveGeoJsonToDisk('waypoints_' + Date.now() + '.geojson', JSON.stringify(fc, null, 2));
+  }
+}
+
+function toggleTrackRecord() {
+  isRecordingTrack = !isRecordingTrack;
+  renderDrawer('gps');
+}
+
+function toggleMeasureTool() {
+  isMeasuring = !isMeasuring;
+  renderDrawer('tools');
+}
+
+function clearMeasure() {
+  measurePoints = [];
+  updateMeasureOverlay();
+  renderDrawer('tools');
+}
+
+function updateMeasureOverlay() {
+  const features = measurePoints.map(p => ({ type: 'Feature', geometry: { type: 'Point', coordinates: p } }));
+  if (measurePoints.length >= 2) {
+    features.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: measurePoints } });
+  }
+  map.getSource('measure-src').setData({ type: 'FeatureCollection', features });
+}
+
+function computeMeasureDistanceKm() {
+  let total = 0;
+  for (let i = 1; i < measurePoints.length; i++) {
+    total += haversineKm(measurePoints[i - 1], measurePoints[i]);
+  }
+  return total;
+}
+
+function haversineKm(c1, c2) {
+  const R = 6371;
+  const dLat = (c2[1] - c1[1]) * Math.PI / 180;
+  const dLon = (c2[0] - c1[0]) * Math.PI / 180;
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(c1[1] * Math.PI / 180) * Math.cos(c2[1] * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+window.addEventListener('DOMContentLoaded', initMap);
+</script>
+</body>
+</html>

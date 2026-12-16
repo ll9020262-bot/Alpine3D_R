@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Alpine3D" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:statusBarColor">#0B1116</item>
+        <item name="android:navigationBarColor">#0B1116</item>
+        <item name="colorPrimary">#10B981</item>
+        <item name="colorSecondary">#F59E0B</item>
+    </style>
+</resources>
